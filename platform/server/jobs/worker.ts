@@ -70,6 +70,10 @@ function intelProvider(store: IntelStore): IntelProvider {
       if (listed) return listed;
       return sources(store.lookupEvents('domain', domain).filter((e) => e.toIds && e.matchType === 'host'));
     },
+    lookupIp(ip: string): string | null {
+      const tor = store.lookupIp(ip).filter((h) => h.threat === 'tor-exit');
+      return tor.length ? [...new Set(tor.map((h) => h.source))].join(', ') : null;
+    },
     lookupUrl(url: string): string | null {
       const listed = sources(store.lookupUrl(url));
       if (listed) return listed;

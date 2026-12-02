@@ -284,3 +284,46 @@ describe('processing bounds', () => {
     expect(findingDoc('links.analysis-capped')).toBeTruthy();
   }, 30_000);
 });
+
+describe('sending client', () => {
+  const mail = (extra: [string, string][]): string =>
+    buildEml({ headers: [['From', 'a@sender.example'], ['To', 'v@corp.example'], ['Subject', 'hello'], ['Date', 'Mon, 21 Sep 2026 08:00:00 +0000'], ...extra], text: 'Hi, see you tomorrow.' });
+  const ids = (r: Awaited<ReturnType<typeof analyzeEmail>>): string[] => r.findings.map((f) => f.id);
+
+  it('reads program, browser and OS from a webmail User-Agent', async () => {
+    const r = await analyzeEmail(mail([['User-Agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36']]));
+    expect(r.client).toMatchObject({ browser: 'Chrome', browserVersion: '141.0.0.0', os: 'Windows 10/11', osRisk: null, tor: { detected: false } });
+    expect(ids(r).filter((i) => i.startsWith('client.'))).toEqual([]);
+  });
+
+  it('recognises Thunderbird on Kali Linux and flags the offensive OS', async () => {
+    const r = await analyzeEmail(mail([['User-Agent', 'Mozilla/5.0 (X11; Kali Linux x86_64; rv:128.0) Gecko/20100101 Thunderbird/128.3.0']]));
+    expect(r.client).toMatchObject({ app: 'Thunderbird', appKind: 'mail-client', os: 'Kali Linux', osRisk: 'offensive' });
+    expect(ids(r)).toContain('client.offensive-os');
+  });
+
+  it('flags GoPhish by its own headers even without a mailer string', async () => {
+    const r = await analyzeEmail(mail([['X-Gophish-Contact', 'security@corp.example'], ['X-Gophish-Signature', 'abc']]));
+    expect(r.client?.appKind).toBe('phishing-toolkit');
+    expect(r.findings.find((f) => f.id === 'client.phishing-toolkit')?.severity).toBe('critical');
+  });
+
+  it('detects Tor from the submitting client IP when a Tor exit list is available', async () => {
+    const intel = { lookupDomain: () => null, lookupIp: (ip: string) => (ip === '185.220.101.7' ? 'tor-exits' : null) };
+    const r = await analyzeEmail(mail([['X-Originating-IP', '[185.220.101.7]']]), { intel });
+    expect(r.client?.tor).toMatchObject({ detected: true });
+    expect(r.client?.tor.basis).toMatch(/185\.220\.101\.7/);
+    expect(ids(r)).toContain('client.tor');
+    const offline = await analyzeEmail(mail([['X-Originating-IP', '[185.220.101.7]']]));
+    expect(offline.client?.tor.detected).toBe(false);
+    expect(offline.client?.tor.basis).toMatch(/no Tor exit list/);
+  });
+
+  it('flags scripts and unsupported Windows, and stays quiet without client headers', async () => {
+    expect(ids(await analyzeEmail(mail([['X-Mailer', 'Python smtplib']])))).toContain('client.scripted');
+    expect(ids(await analyzeEmail(mail([['User-Agent', 'Mozilla/5.0 (Windows NT 6.1; rv:115.0) Gecko/20100101 Thunderbird/115.0']])))).toContain('client.eol-os');
+    const none = await analyzeEmail(mail([]));
+    expect(none.client).toMatchObject({ app: null, browser: null, os: null, headers: [] });
+    for (const id of ['client.tor', 'client.offensive-os', 'client.anonymity-os', 'client.scripted', 'client.eol-os', 'client.phishing-toolkit']) expect(findingDoc(id)).toBeTruthy();
+  });
+});

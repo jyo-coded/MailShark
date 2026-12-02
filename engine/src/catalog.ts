@@ -332,6 +332,44 @@ const DOCS: Record<string, FindingDoc> = {
   },
 
   // ── Links ──
+  // ── Sending client ──
+  'client.phishing-toolkit': {
+    method: 'heuristic',
+    rationale: 'Phishing frameworks (GoPhish, King Phisher, Evilginx, SET) leave their own headers or mailer strings. Outside authorised simulations they mark a phishing operation.',
+    limitations: 'Self-reported headers: easily removed, so absence proves nothing. Internal awareness campaigns use the same tools.',
+    actions: ['Ask the security team whether a phishing simulation is running.', A.scope],
+    attack: [T.phishing],
+  },
+  'client.tor': {
+    method: 'intel',
+    rationale: 'Tor hides where the sender connected from. Organisations and services do not send their mail through Tor.',
+    limitations: 'The client IP is only recorded by some providers; the exit list is a snapshot. Privacy-conscious individuals use Tor legitimately.',
+    actions: ['Do not rely on the client IP for attribution.', A.scope],
+  },
+  'client.offensive-os': {
+    method: 'heuristic',
+    rationale: 'Penetration-testing distributions (Kali, Parrot, BlackArch) are used to run attacks; mail composed on them is unusual.',
+    limitations: 'Read from self-reported User-Agent / X-Mailer strings, which can be forged; most webmail strips them.',
+    actions: [A.scope],
+  },
+  'client.anonymity-os': {
+    method: 'heuristic',
+    rationale: 'Tails, Whonix and Qubes are built to hide the user. Combined with other findings it supports deliberate concealment.',
+    limitations: 'Self-reported; legitimate privacy users (journalists, activists) use these systems.',
+    actions: [],
+  },
+  'client.scripted': {
+    method: 'heuristic',
+    rationale: 'Scripts (Python, Swaks, curl, PowerShell, headless browsers) send mail without a person composing it, typical of spam kits and test tooling.',
+    limitations: 'Some legitimate notification systems are scripted; prefer authenticated ESP mail as the benign comparison.',
+    actions: [],
+  },
+  'client.eol-os': {
+    method: 'heuristic',
+    rationale: 'Unsupported Windows versions are frequently found on compromised machines that relay mail.',
+    limitations: 'Weak signal on its own; old systems are still in legitimate use.',
+    actions: [],
+  },
   'links.analysis-capped': {
     method: 'protocol',
     rationale: 'A processing bound, not a sign of maliciousness: link-flood messages would otherwise make analysis arbitrarily slow. It is reported so that a reviewer knows the link layer was only partly examined.',

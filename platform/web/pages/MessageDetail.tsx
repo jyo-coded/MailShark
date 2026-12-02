@@ -462,6 +462,28 @@ function CoverageSection({ r }: { r: Report }) {
   );
 }
 
+function ClientSection({ r }: { r: Report }) {
+  const c = r.client;
+  if (!c) return <span class="small faint">Not recorded (analysed by an engine before 1.3; re-analyse to add it).</span>;
+  const risk = c.osRisk === 'offensive' ? 'penetration-testing distribution' : c.osRisk === 'anonymity' ? 'anonymity-focused OS' : c.osRisk === 'end-of-life' ? 'no longer supported' : null;
+  return (
+    <>
+      <KV
+        rows={[
+          ['Program', c.app ? <>{c.app} {c.appKind && c.appKind !== 'browser' && <Badge c={c.appKind === 'phishing-toolkit' ? 'malicious' : c.appKind === 'script' || c.appKind === 'bulk-mailer' ? 'suspicious' : undefined} outline={c.appKind === 'mail-client' || c.appKind === 'webmail'}>{human(c.appKind)}</Badge>}</> : <span class="faint">not stated</span>],
+          ['Browser', c.browser ? `${c.browser}${c.browserVersion ? ` ${c.browserVersion}` : ''}` : <span class="faint">not stated</span>],
+          ['Operating system', c.os ? <>{c.os} {risk && <Badge c={c.osRisk === 'offensive' ? 'malicious' : 'suspicious'}>{risk}</Badge>}</> : <span class="faint">not stated</span>],
+          ['Tor', <>{c.tor.detected ? <Badge c="malicious">detected</Badge> : 'no sign'} <span class="faint small">{c.tor.basis}</span></>],
+          ...c.headers.map((h) => [h.header, <span class="mono break">{h.value}</span>] as [string, ComponentChildren]),
+        ]}
+      />
+      <div class="xs faint" style={{ marginTop: '6px' }}>
+        Program, browser and OS come from headers the sender's software writes (User-Agent, X-Mailer…): they can be forged or removed, and webmail usually strips them. Tor is checked by matching the submitting client IP, when the sender's provider records one, against the Tor exit list.
+      </div>
+    </>
+  );
+}
+
 function HeadersSection({ r }: { r: Report }) {
   const s = r.sender;
   const addr = (a: { name: string; address: string } | null) => (a ? (a.name ? `${a.name} <${a.address}>` : a.address) : null);
@@ -539,6 +561,9 @@ export function MessageDetailView({ caseId, messageId, onRefs, rawTab, canEdit, 
               {m.confidence} confidence
             </Badge>
           )}
+          {r?.client?.tor.detected && <Badge c="malicious" title={r.client.tor.basis}>Sent over Tor</Badge>}
+          {r?.client?.appKind === 'phishing-toolkit' && <Badge c="malicious">{r.client.app}</Badge>}
+          {r?.client?.osRisk === 'offensive' && <Badge c="malicious">{r.client.os}</Badge>}
           {m.intelHits > 0 && <Badge c="intel">{plural(m.intelHits, 'intel match', 'intel matches')}</Badge>}
           <Link class="btn btn-sm" href={href(`/cases/${caseId}/graph`, { focus: `m:${data.analyzedAs ?? m.id}` })} title="Open this message's neighbourhood in the graph">
             <Waypoints /> Graph
@@ -714,6 +739,9 @@ export function MessageDetailView({ caseId, messageId, onRefs, rawTab, canEdit, 
                 </div>
               </Layer>
               <Layer kind="observed" icon={<FileSearch />} title="Observed evidence" what="facts parsed from this message’s bytes">
+                <Sub title="Sending client (program, browser, OS, Tor)" icon={<Fingerprint size={13} />}>
+                  <ClientSection r={r} />
+                </Sub>
                 <Sub title="Header identity" icon={<Fingerprint size={13} />}>
                   <HeadersSection r={r} />
                 </Sub>

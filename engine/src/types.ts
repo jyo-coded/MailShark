@@ -377,6 +377,22 @@ export interface HeaderForensics {
   messageIdMatchesFrom: boolean | null;
 }
 
+// ── Sending client ──────────────────────────────────────────────────────────
+
+export interface SenderClient {
+  /** The client-identifying headers as found (self-reported by the sender's software). */
+  headers: { header: string; value: string }[];
+  app: string | null;
+  appKind: 'mail-client' | 'webmail' | 'browser' | 'script' | 'bulk-mailer' | 'phishing-toolkit' | null;
+  browser: string | null;
+  browserVersion: string | null;
+  os: string | null;
+  /** offensive: penetration-testing distribution; anonymity: Tails/Whonix/Qubes; end-of-life: unpatched Windows. */
+  osRisk: 'offensive' | 'anonymity' | 'end-of-life' | null;
+  tor: { detected: boolean; basis: string };
+  clientIp: string | null;
+}
+
 // ── Indicators of compromise ────────────────────────────────────────────────
 
 export type IocType =
@@ -467,6 +483,8 @@ export interface Report {
   timings: Record<string, number>;
   /** Per-signature DKIM verification (engine ≥ 1.1). */
   dkim?: DkimVerification[];
+  /** Program, browser and OS that composed the message, and Tor use (engine ≥ 1.3). */
+  client?: SenderClient;
   /** Provider trace headers, injected verdicts, HELO and timeline checks (engine ≥ 1.1). */
   forensics?: HeaderForensics;
   /** Normalised indicators of compromise with roles and component references (engine ≥ 1.1). */
@@ -482,6 +500,8 @@ export interface Report {
 export interface IntelProvider {
   /** Returns the list name that contains this host/domain, or null. */
   lookupDomain(domain: string): string | null;
+  /** Returns the list name if this IP is a Tor exit relay, or null (optional: needs a Tor exit list). */
+  lookupIp?(ip: string): string | null;
   /** Returns the list name that contains this exact URL, or null. */
   lookupUrl?(url: string): string | null;
 }

@@ -1,6 +1,6 @@
 // Dissector panels: one per evidence layer.
 import { useMemo, useState } from 'preact/hooks';
-import type { AttachmentAnalysis, AuthResult, Finding, LinkAnalysis, Report } from '../../../../engine/src/types';
+import type { AttachmentAnalysis, AuthResult, Finding, LinkAnalysis, Report, SenderClient } from '../../../../engine/src/types';
 import { toIocCsv, toMarkdown, toStixBundle } from '../../../../engine/src/export';
 import { LAYER_LABELS } from '../../../../engine/src/campaign/similarity';
 import { brandById } from '../../../../engine/src/data/brands';
@@ -9,9 +9,53 @@ import { defang, formatBytes, formatDateTime, formatDuration, initials, plural, 
 import { Chip, CopyButton, Empty, SeverityIcon, VerdictIcon, download } from '../primitives';
 import { FILE_FLAGS, INTENT_LABELS, LINK_FLAGS, flagLabel } from '../labels';
 import {
-  ArrowRight, AtSign, BadgeCheck, CircleCheck, CircleQuestionMark, Clock, Download, FileArchive, FileText, Fingerprint, GitFork, Globe, Hash, Lock, Mail,
+  ArrowRight, AtSign, Cpu, BadgeCheck, CircleCheck, CircleQuestionMark, Clock, Download, FileArchive, FileText, Fingerprint, GitFork, Globe, Hash, Lock, Mail,
   Network, Paperclip, Phone, QrCode, Reply, Search, Server, ShieldAlert, Shuffle, Target, TriangleAlert, User, X, Zap,
 } from '../icons';
+
+// ── Sending client ──────────────────────────────────────────────────────────
+
+const OS_RISK_LABEL: Record<NonNullable<SenderClient['osRisk']>, string> = { offensive: 'Hacking OS', anonymity: 'Anonymity OS', 'end-of-life': 'Unsupported OS' };
+
+/** Program, browser and OS the sender used, and Tor. Shown first: it is one of the quickest tells. */
+export function ClientCard({ c }: { c: SenderClient | undefined }) {
+  if (!c) return null;
+  const danger = c.tor.detected || c.appKind === 'phishing-toolkit' || c.osRisk === 'offensive';
+  const caution = !danger && (c.osRisk === 'anonymity' || c.appKind === 'script' || c.appKind === 'bulk-mailer' || c.osRisk === 'end-of-life');
+  const nothing = !c.app && !c.browser && !c.os && !c.tor.detected;
+  return (
+    <section class="ms-dx-section">
+      <header>
+        <span class="ms-eyebrow">Sending client</span>
+        <span class="ms-faint" style={{ fontSize: '11.5px' }}>self-reported by the sender's software</span>
+      </header>
+      <div class="ms-row" style={{ flexWrap: 'wrap', gap: '5px' }}>
+        {c.tor.detected && <Chip tone="danger" icon={<ShieldAlert />} title={c.tor.basis}>Sent over Tor</Chip>}
+        {c.appKind === 'phishing-toolkit' && <Chip tone="danger" icon={<TriangleAlert />}>Phishing toolkit: {c.app}</Chip>}
+        {c.osRisk && <Chip tone={c.osRisk === 'offensive' ? 'danger' : 'caution'} icon={<TriangleAlert />}>{OS_RISK_LABEL[c.osRisk]}: {c.os}</Chip>}
+        {(c.appKind === 'script' || c.appKind === 'bulk-mailer') && <Chip tone="caution" icon={<Cpu />}>Scripted: {c.app}</Chip>}
+        {!danger && !caution && !nothing && <Chip tone="safe" icon={<CircleCheck />}>Ordinary client</Chip>}
+      </div>
+      <dl class="ms-kv" style={{ marginTop: '8px' }}>
+        <dt>Program</dt>
+        <dd>{c.app ?? <span class="ms-faint">not stated</span>}</dd>
+        <dt>Browser</dt>
+        <dd>{c.browser ? `${c.browser}${c.browserVersion ? ` ${c.browserVersion}` : ''}` : <span class="ms-faint">not stated</span>}</dd>
+        <dt>Operating system</dt>
+        <dd>{c.os ?? <span class="ms-faint">not stated</span>}</dd>
+        <dt>Tor</dt>
+        <dd>{c.tor.detected ? <b style={{ color: 'var(--ms-danger)' }}>Yes</b> : 'No sign'} <span class="ms-faint">· {c.tor.basis}</span></dd>
+        {c.headers.slice(0, 3).map((h) => (
+          <>
+            <dt>{h.header}</dt>
+            <dd class="ms-mono" style={{ overflowWrap: 'anywhere' }}>{h.value}</dd>
+          </>
+        ))}
+      </dl>
+      {nothing && <div class="ms-faint" style={{ fontSize: '12px', marginTop: '6px' }}>No client headers in this message. Webmail (Gmail, Outlook.com) removes them, so this is normal.</div>}
+    </section>
+  );
+}
 
 // ── Overview ────────────────────────────────────────────────────────────────
 
@@ -92,6 +136,8 @@ export function OverviewPanel({ r }: { r: Report }) {
           <span>server hops</span>
         </div>
       </div>
+
+      <ClientCard c={r.client} />
 
       <section class="ms-dx-section">
         <header>

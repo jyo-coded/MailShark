@@ -12,15 +12,17 @@ import { analyzeAttachment, type RawAttachment } from './analyzers/attachments';
 import { detectEsp } from './analyzers/esp';
 import { verifyDkim } from './analyzers/dkim';
 import { analyzeHeaderForensics } from './analyzers/forensics';
+import { analyzeClient } from './analyzers/client';
 import { extractIocs } from './iocs';
 import { assessCoverage } from './coverage';
+import { clientFindings } from './analyzers/client';
 import { classify } from './classify';
 import { buildFindings, scoreFindings, sortFindings } from './score';
 import { buildFingerprint } from './fingerprint';
 import { md5Hex, sha1Hex, sha256Hex } from './util/hash';
 import { jaccard, latin1, latin1ToBytes, tokenize } from './util/text';
 
-export const ENGINE_VERSION = '1.2.0';
+export const ENGINE_VERSION = '1.3.0';
 
 const SINGLE_INSTANCE = ['from', 'sender', 'reply-to', 'to', 'cc', 'subject', 'date', 'message-id', 'in-reply-to', 'references', 'content-type', 'mime-version'];
 
@@ -256,6 +258,8 @@ export async function analyzeEmail(input: Uint8Array | ArrayBuffer | string, opt
       forensics,
     }),
   );
+  const client = analyzeClient(headers, forensics.originating, options.intel);
+  findings.push(...clientFindings(client));
   if (linkStats.distinct > linkStats.analyzed) {
     // A processing bound, reported as an evidence-coverage observation (never scored).
     findings.push({
@@ -352,6 +356,7 @@ export async function analyzeEmail(input: Uint8Array | ArrayBuffer | string, opt
     timings,
     dkim,
     forensics,
+    client,
     iocs,
     coverage,
     classification,
